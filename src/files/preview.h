@@ -140,7 +140,7 @@ bool openPreview(int viewIndex) {
             }
             r.ok = !r.lines.empty();
         } else if (kind == 4) {
-            const std::string png = runPreviewTool({"pdftocairo", "-png", "-singlefile", "-f", "1", "-l", "1", "-scale-to", "1400", path, "-"}, 12000, 40u << 20);
+            const std::string png = pdfFirstPagePng(path, 1400, 12000, 40u << 20);
             r.surface = surfaceFromImageBytes(png);
             r.ok = r.surface != nullptr;
         }

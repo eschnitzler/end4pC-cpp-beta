@@ -761,7 +761,7 @@ void drawIllustration(cairo_t* cr, const Entry& e, double x, double y, double si
     }
 }
 
-// The picture of a file in a square: its image or video thumbnail, or a coloured tile with the icon of its kind.
+// The picture of a file in a square: its image, video or PDF thumbnail, or a coloured tile with the icon of its kind.
 constexpr double kHiddenInk = 0.48;
 void drawTile(cairo_t* cr, const Entry& e, double x, double y, double size, double radius, bool selectedNow) {
     (void)selectedNow;  // (the drawings stand out from the highlight of a selected cell by themselves)
@@ -800,7 +800,8 @@ void drawTile(cairo_t* cr, const Entry& e, double x, double y, double size, doub
         cairo_clip(cr);
         src(cr, color("surface_container_highest"));
         cairo_paint_with_alpha(cr, alpha * opacity);
-        const double w = cairo_image_surface_get_width(th), h = cairo_image_surface_get_height(th), sc = std::max(size / w, size / h);
+        const double w = cairo_image_surface_get_width(th), h = cairo_image_surface_get_height(th);
+        const double sc = e.kind == Kind::Pdf ? std::min(size / w, size / h) : std::max(size / w, size / h);
         cairo_translate(cr, x + size / 2, y + size / 2);
         cairo_scale(cr, sc, sc);
         cairo_set_source_surface(cr, th, -w / 2, -h / 2);

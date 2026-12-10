@@ -627,6 +627,12 @@ GdkPixbuf* pixbufFromImageBytes(const std::string& bytes) {
     return image;
 }
 
+std::string pdfFirstPagePng(const std::string& path, int edge, int timeoutMs, size_t maxBytes) {
+    return runPreviewTool(
+        {"pdftocairo", "-png", "-singlefile", "-f", "1", "-l", "1", "-scale-to", std::to_string(edge), path, "-"},
+        timeoutMs, maxBytes);
+}
+
 // ---- thumbnails ------------------------------------------------------------------------------------------------------------------------
 constexpr int kThumbPx = 256;      // the size of the thumbnails on disk ("large" of the freedesktop spec)
 constexpr int kMemoryPx = 192;     // what is kept in memory: the biggest tile (96 px) at a scale of 2
@@ -635,7 +641,9 @@ constexpr size_t kThumbMemoryEntries = 400;  // also bound metadata and failed d
 bool haveTool(const std::string& name);
 
 bool canThumbnail(const Entry& e) {
-    return e.regular && (e.kind == Kind::Video ? e.size > 0 : e.kind == Kind::Image && e.size < 80u * 1024 * 1024);
+    if (!e.regular) return false;
+    if (e.kind == Kind::Video || e.kind == Kind::Pdf) return e.size > 0;
+    return e.kind == Kind::Image && e.size < 80u * 1024 * 1024;
 }
 
 GdkPixbuf* videoThumbnail(const std::string& path) {
@@ -787,8 +795,14 @@ struct Thumbnailer {
             if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
                 const ThumbKey key = thumbKey(path);
                 pb = readCachedThumb(key, st.st_mtime);  // made before (by us or by another file manager): no decoding of the picture itself
-                if (!pb && kindOf(path, false) == Kind::Video) {
-                    pb = videoThumbnail(path);
+                const Kind kind = kindOf(path, false);
+                if (!pb && (kind == Kind::Video || kind == Kind::Pdf)) {
+                    if (kind == Kind::Video) {
+                        pb = videoThumbnail(path);
+                    } else {
+                        static const bool hasPdfRenderer = haveTool("pdftocairo");
+                        if (hasPdfRenderer) pb = pixbufFromImageBytes(pdfFirstPagePng(path, kThumbPx, 2500, 512u * 1024));
+                    }
                     if (pb) writeCachedThumb(pb, key, st.st_mtime, path);
                 } else if (!pb) {
                     // Pictures come from anywhere: only regular files, only the formats gdk-pixbuf knows, nothing with a huge canvas (a decompression bomb).
