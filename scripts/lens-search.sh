@@ -7,8 +7,8 @@ manual_upload() {
     xdg-open 'https://images.google.com/'
 }
 
-# The private handoff page includes the crop so it can be saved using Back
-# if Lens returns an error. Use the session's runtime directory where possible.
+# The browser submits the crop from a private, blank handoff page so that
+# Lens returns the result into the same browser session.
 page=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/end4pc-lens-XXXXXX.html") || {
     manual_upload
     exit
@@ -17,49 +17,52 @@ if ! {
     cat <<'HTML'
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <title>Google Lens</title>
-<h1>Google Lens</h1>
-<p id="status">If Lens doesn’t show your screenshot, go back to this page for manual upload.</p>
-<p>
+<noscript><meta http-equiv="refresh" content="0;url=https://images.google.com/"></noscript>
+</head>
+<body>
+<form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload" hidden>
+    <input type="file" name="encoded_image">
+</form>
+<script id="crop" type="application/octet-stream">
 HTML
-    printf '<a download="screenshot.png" href="data:image/png;base64,'
     base64 -w 0 < "$capture" &&
     cat <<'HTML'
-">Save screenshot</a> · <a href="https://images.google.com/">Open Google Images</a>
-</p>
-<form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload">
-    <input type="file" name="encoded_image" hidden>
-    <button type="button" id="retry">Search with Lens</button>
-</form>
+</script>
 <script>
-const crop = document.querySelector('a[download]');
-const form = document.querySelector('form');
-async function search() {
+const manual = 'https://images.google.com/';
+if (history.state?.submitted) {
+    location.replace(manual);
+} else {
     try {
-        const image = new Image();
-        image.src = crop.href;
-        await image.decode();
-        const bytes = Uint8Array.from(atob(crop.href.split(',')[1]), char => char.charCodeAt(0));
+        const decoded = atob(document.getElementById('crop').textContent);
+        const bytes = new Uint8Array(decoded.length);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = decoded.charCodeAt(i);
+        const png = new DataView(bytes.buffer);
+        if (png.getUint32(0) !== 0x89504e47 || png.getUint32(4) !== 0x0d0a1a0a) {
+            throw new Error('Invalid PNG');
+        }
         const transfer = new DataTransfer();
         transfer.items.add(new File([bytes], 'screenshot.png', {type: 'image/png'}));
+        const form = document.querySelector('form');
         form.elements.encoded_image.files = transfer.files;
-        const endpoint = new URL('https://lens.google.com/v3/upload');
+        const endpoint = new URL(form.action);
         endpoint.search = new URLSearchParams({
             ep: 'cntpubb', hl: navigator.language, st: Date.now(),
-            re: 'df', s: '4', vph: image.naturalHeight, vpw: image.naturalWidth,
+            re: 'df', s: '4', vph: png.getUint32(20), vpw: png.getUint32(16),
         });
         form.action = endpoint.href;
         history.replaceState({submitted: true}, '');
         form.submit();
     } catch {
-        document.getElementById('status').textContent =
-            'Automatic search failed. Save the screenshot and upload it in Google Images.';
+        location.replace(manual);
     }
 }
-document.getElementById('retry').addEventListener('click', search);
-if (!history.state?.submitted) search();
 </script>
+</body>
 </html>
 HTML
 } > "$page" || ! xdg-open "$page"; then
@@ -69,5 +72,5 @@ HTML
 fi
 
 notify-send -a end4pC 'Google Lens' "Searching in your browser. For manual upload, use: $capture"
-# Keep the original available briefly in case the browser skips the handoff on Back.
+# Keep the crop available briefly for manual upload.
 (sleep 900; rm -f -- "$page" "$capture") </dev/null >/dev/null 2>&1 &
