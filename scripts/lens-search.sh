@@ -2,9 +2,11 @@
 # Lens results can depend on the browser session that submitted the image.
 capture=${1:?expected a screenshot path}
 
-manual_upload() {
-    notify-send -a end4pC 'Google Lens' "Upload this image manually: $capture"
-    xdg-open 'https://images.google.com/'
+page=
+fail() {
+    rm -f -- "$capture" ${page:+"$page"}
+    notify-send -a end4pC 'Google Lens' 'Could not open Google Lens'
+    exit 1
 }
 
 open_browser() {
@@ -15,17 +17,10 @@ open_browser() {
     [ -n "$browser" ] && gtk-launch -- "$browser" "$page"
 }
 
-# Bound the lifetime of the crop even if creating or opening the handoff fails.
-page=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/end4pc-lens-XXXXXX.html") || page=
-(sleep 900; rm -f -- "$capture" ${page:+"$page"}) </dev/null >/dev/null 2>&1 &
-if [ -z "$page" ]; then
-    manual_upload
-    exit
-fi
-
 # Submit from a private, blank handoff page so Lens returns the result in the
 # same browser session.
-if ! {
+page=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/end4pc-lens-XXXXXX.html") || fail
+{
     cat <<'HTML'
 <!doctype html>
 <html lang="en">
@@ -33,27 +28,21 @@ if ! {
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <title>Google Lens</title>
-<noscript><style>#manual { display: block !important; }</style></noscript>
 </head>
 <body>
+<noscript>Google Lens requires JavaScript.</noscript>
 <form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload" hidden>
     <input type="file" name="encoded_image">
 </form>
-<main id="manual" hidden>
-    <h1>Search the screenshot manually</h1>
+<script id="crop" type="application/octet-stream">
 HTML
-    printf '<a id="crop" download="screenshot.png" href="data:image/png;base64,'
     base64 -w 0 < "$capture" &&
     cat <<'HTML'
-">Save screenshot</a> · <a href="https://images.google.com/">Open Google Images</a>
-</main>
+</script>
 <script>
-const manual = document.getElementById('manual');
-if (history.state?.submitted) {
-    manual.hidden = false;
-} else {
+if (!history.state?.submitted) {
     try {
-        const decoded = atob(document.getElementById('crop').href.split(',')[1]);
+        const decoded = atob(document.getElementById('crop').textContent);
         const bytes = new Uint8Array(decoded.length);
         for (let i = 0; i < bytes.length; i++) bytes[i] = decoded.charCodeAt(i);
         const png = new DataView(bytes.buffer);
@@ -73,15 +62,16 @@ if (history.state?.submitted) {
         history.replaceState({submitted: true}, '');
         form.submit();
     } catch {
-        manual.hidden = false;
+        document.body.textContent = 'Could not start Google Lens.';
     }
 }
 </script>
 </body>
 </html>
 HTML
-} > "$page" || ! open_browser; then
-    rm -f -- "$page"
-    manual_upload
-    exit
-fi
+} > "$page" || fail
+
+open_browser || fail
+rm -f -- "$capture"
+# The browser may still be starting when its launcher returns.
+(sleep 120; rm -f -- "$page") </dev/null >/dev/null 2>&1 &

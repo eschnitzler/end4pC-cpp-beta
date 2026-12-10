@@ -787,7 +787,7 @@ void captureRecognize(App& app, int mode) {
     if (!c.has) { c.has = true; c.sx = 0; c.sy = 0; c.sw = c.w; c.sh = c.h; }
     std::filesystem::create_directories(capCacheDir());
     if (lens) {
-        // Each pending upload owns a private file. A failed upload leaves it available for manual search.
+        // Each pending upload owns a private file.
         std::string image = capCacheDir() + "/lens-XXXXXX.png";
         const int fd = mkstemps(image.data(), 4);
         if (fd < 0) {
