@@ -102,7 +102,7 @@ struct AddressHints {
 enum class IconStyle { Classic, Manila, Tonal, Stack, Squircle, Expressive };  // how folders and files are drawn
 
 // One entry of the right-click menu; an entry with `children` opens a second panel beside it.
-enum class Act { AddPlace, RemovePlace, ResetPlaces, TogglePlacesView, OpenPlace, Open, OpenWith, OtherApplications, RunExecutable, SetView, SetSort, SortOrder, SetDefaultSort, DefaultSortOrder, FoldersFirst, HiddenLast, CopyToPane, MoveToPane, Cut, Copy, CopyPath, CopyFolderPath, EditLocation, CopyPlacePath, CopyNames, Duplicate, NewWindow, Terminal, Paste, Rename, Trash, Delete, Restore, EmptyTrash, NewFolder, NewFile, Convert, Compress, Extract, ExtractHere, SelectAll, Refresh, Hidden, ToggleFavorite, FavoritesFirst, SetIconStyle, SetFolderColor, MenuBack, SaveFolderView, None };
+enum class Act { AddPlace, RemovePlace, ResetPlaces, TogglePlacesView, OpenPlace, Open, OpenWith, OtherApplications, RunExecutable, SetView, SetIconSize, SetSort, SortOrder, SetDefaultSort, DefaultSortOrder, FoldersFirst, HiddenLast, CopyToPane, MoveToPane, Cut, Copy, CopyPath, CopyFolderPath, EditLocation, CopyPlacePath, CopyNames, Duplicate, NewWindow, Terminal, Paste, Rename, Trash, Delete, Restore, EmptyTrash, NewFolder, NewFile, Convert, Compress, Extract, ExtractHere, SelectAll, Refresh, Hidden, ToggleFavorite, FavoritesFirst, SetIconStyle, SetFolderColor, MenuBack, SaveFolderView, None };
 struct MenuItem {
     std::string label;
     const char* icon = "";
@@ -224,6 +224,7 @@ struct App {
     FolderView defaultView;
     bool placesOpen = true, compactPlaces = false, spaceAsPercent = true, favoritesFirst = true;
     IconStyle iconStyle = IconStyle::Expressive;
+    int iconSize = 1;
     AddressHints addressHints;
     std::set<std::string> favorites;  // folders marked as favorites
     std::string terminal = "kitty";
@@ -316,6 +317,20 @@ Pane& pane() { return g.panes[g.hitPane >= 0 ? g.hitPane : g.activePane]; }
 bool dashboardOpen() {
     return !g.pick.on && pane().search.s.empty() && isRepoRoot(pane().cwd) && gitDashboardPreferred(pane().cwd);
 }
+struct FileIconSize {
+    const char* key;
+    const char* label;
+    const char* icon;
+    double grid, details, compact;
+};
+
+constexpr FileIconSize kFileIconSizes[] = {
+    {"small", "Small", "minimize", 64, 24, 16},
+    {"default", "Default", "crop-minimalistic", 96, 36, 22},
+    {"large", "Large", "scale", 120, 48, 32},
+    {"extra-large", "Extra Large", "full-screen", 144, 64, 44},
+};
+
 bool horizontal() { return pane().mode == ViewMode::Compact && !dashboardOpen(); }
 
 #include "ui.h"

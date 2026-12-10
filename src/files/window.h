@@ -186,7 +186,7 @@ void saveViewPrefs(bool updateDefaults) {
         std::ofstream f(tmp, std::ios::trunc);
         f << "view=" << modes[static_cast<int>(p.mode)] << "\nsort=" << sortNames[static_cast<int>(p.sort)] << "\ndescending=" << (p.descending ? 1 : 0)
           << "\nfoldersFirst=" << (p.foldersFirst ? 1 : 0) << "\nhiddenLast=" << (p.hiddenLast ? 1 : 0) << "\ndiskPercent=" << (g.spaceAsPercent ? 1 : 0)
-          << "\ncompactPlaces=" << (g.compactPlaces ? 1 : 0) << "\nicons=" << (g.iconStyle == IconStyle::Classic ? "classic" : g.iconStyle == IconStyle::Manila ? "manila" : g.iconStyle == IconStyle::Tonal ? "tonal" : g.iconStyle == IconStyle::Stack ? "stack" : g.iconStyle == IconStyle::Squircle ? "squircle" : "expressive") << "\n";
+          << "\niconSize=" << kFileIconSizes[g.iconSize].key << "\ncompactPlaces=" << (g.compactPlaces ? 1 : 0) << "\nicons=" << (g.iconStyle == IconStyle::Classic ? "classic" : g.iconStyle == IconStyle::Manila ? "manila" : g.iconStyle == IconStyle::Tonal ? "tonal" : g.iconStyle == IconStyle::Stack ? "stack" : g.iconStyle == IconStyle::Squircle ? "squircle" : "expressive") << "\n";
         if (!f) return;
     }
     fs::rename(tmp, viewPrefsFile(), ec);
@@ -206,7 +206,10 @@ void loadViewPrefs() {
             else if (k == "foldersFirst") p.foldersFirst = v != "0";
             else if (k == "hiddenLast") p.hiddenLast = v == "1";
         }
-        if (k == "compactPlaces") g.compactPlaces = v == "1";
+        if (k == "iconSize") {
+            for (size_t i = 0; i < std::size(kFileIconSizes); ++i)
+                if (v == kFileIconSizes[i].key) g.iconSize = static_cast<int>(i);
+        } else if (k == "compactPlaces") g.compactPlaces = v == "1";
         else if (k == "diskPercent") g.spaceAsPercent = v != "0";
         else if (k == "icons") g.iconStyle = v == "classic" ? IconStyle::Classic : v == "manila" ? IconStyle::Manila : v == "tonal" ? IconStyle::Tonal : v == "stack" ? IconStyle::Stack : v == "squircle" ? IconStyle::Squircle : IconStyle::Expressive;
     }
@@ -863,9 +866,9 @@ void openSortMenu() {
 void openSettingsMenu() {
     auto view = item(i18n::tr("View"), "widget", Act::None);
     view.children = {
-        checkedItem("Icons", "widget", Act::SetView, static_cast<int>(ViewMode::Icons), pane().mode == ViewMode::Icons),
+        checkedItem("Icons", "widget-3", Act::SetView, static_cast<int>(ViewMode::Icons), pane().mode == ViewMode::Icons),
         checkedItem("Details", "list", Act::SetView, static_cast<int>(ViewMode::Details), pane().mode == ViewMode::Details),
-        checkedItem("Compact", "widget-2", Act::SetView, static_cast<int>(ViewMode::Compact), pane().mode == ViewMode::Compact),
+        checkedItem("Compact", "align-top", Act::SetView, static_cast<int>(ViewMode::Compact), pane().mode == ViewMode::Compact),
     };
     if (!g.pick.on && !inTrash()) {
         view.children.push_back(separatorItem());
@@ -880,6 +883,13 @@ void openSettingsMenu() {
 
     g.menu.clear();
     g.menu.push_back(std::move(view));
+    auto size = item(i18n::tr("Icon Size"), "maximize-square", Act::None);
+    for (size_t i = 0; i < std::size(kFileIconSizes); ++i) {
+        const auto& preset = kFileIconSizes[i];
+        size.children.push_back(checkedItem(preset.label, preset.icon, Act::SetIconSize,
+                                            static_cast<int>(i), g.iconSize == static_cast<int>(i)));
+    }
+    g.menu.push_back(std::move(size));
     g.menu.push_back(std::move(style));
     g.menu.push_back(checkedItem("Show Hidden Files", "eye", Act::Hidden, 0, pane().showHidden));
     if (!g.pick.on) {
@@ -1075,6 +1085,17 @@ void runAct(const MenuItem& m) {
             else { say(i18n::tr("Folder view saved")); reload(true); }
             break;
         case Act::SetView: setView(static_cast<ViewMode>(m.arg)); break;
+        case Act::SetIconSize:
+            if (g.iconSize == m.arg) break;
+            g.iconSize = m.arg;
+            for (auto& p : g.panes) {
+                p.band.reset();
+                p.lastClickIndex = -1;
+                p.dragScroll = p.lasso = false;
+            }
+            saveViewPrefs();
+            g.dirty = true;
+            break;
         case Act::TogglePlacesView: togglePlacesView(); break;
         case Act::SetIconStyle: g.iconStyle = static_cast<IconStyle>(std::clamp(m.arg, 0, 5)); saveViewPrefs(); g.dirty = true; break;
         case Act::SetSort: if (pane().sort != static_cast<Sort>(m.arg)) setSort(static_cast<Sort>(m.arg)); break;

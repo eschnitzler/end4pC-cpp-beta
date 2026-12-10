@@ -847,7 +847,9 @@ void prefetchThumbs(double itemH, int perRow, double off, double viewH) {
 }
 
 void drawList(cairo_t* cr, const Rect& area) {
-    constexpr double rowH = 48, gap = 2, headH = 34;
+    constexpr double gap = 2, headH = 34;
+    const double tile = kFileIconSizes[g.iconSize].details, rowH = tile + 12;
+    const double nameInset = tile + 26;
     const bool wide = area.w > 620;
     const double sizeW = wide ? 90 : 0, dateW = wide ? 130 : 0, rightPad = 20 + kBarW;
     // The header: click a column to sort by it.
@@ -856,7 +858,7 @@ void drawList(cairo_t* cr, const Rect& area) {
     struct Col { const char* label; Sort by; double x, w; int align; };
     const Sort dateSort = pane().sort == Sort::Created || pane().sort == Sort::Accessed ? pane().sort : Sort::Date;
     const char* dateLabel = dateSort == Sort::Created ? "Created" : dateSort == Sort::Accessed ? "Accessed" : "Modified";
-    const Col cols[] = {{"Name", Sort::Name, area.x + 72, sizeX - area.x - 84, 0}, {"Size", Sort::Size, sizeX, sizeW, 2}, {dateLabel, dateSort, dateX, dateW, 2}};
+    const Col cols[] = {{"Name", Sort::Name, area.x + nameInset + 10, sizeX - area.x - nameInset - 22, 0}, {"Size", Sort::Size, sizeX, sizeW, 2}, {dateLabel, dateSort, dateX, dateW, 2}};
     for (int i = 0; i < 3; i++) {
         if (i > 0 && !wide) continue;
         const Col& c = cols[i];
@@ -890,8 +892,8 @@ void drawList(cairo_t* cr, const Rect& area) {
         if (sel || hov) { src(cr, sel ? mix(color("on_surface"), color("secondary_container"), hov ? 0.06 : 0.0) : mix(color("on_surface"), base, 0.07)); rrect(cr, row.x, row.y, row.w, row.h, 16); cairo_fill(cr); }
         if (cur && !sel) { src(cr, color("outline_variant")); cairo_set_line_width(cr, 1.5); rrect(cr, row.x + 0.75, row.y + 0.75, row.w - 1.5, row.h - 1.5, 15); cairo_stroke(cr); }
         dropRing(cr, row, 16, i);
-        drawTile(cr, e, row.x + 14, row.y + 6, 36, 12, sel);
-        text(cr, e.name, row.x + 62, row.y + (rowH - textHeight(e.name, 15, false)) / 2, 15, false, fg, e.hidden ? kHiddenInk : 1, (wide ? sizeX - 12 : row.x + row.w - 20) - (row.x + 62), 0);
+        drawTile(cr, e, row.x + 14, row.y + 6, tile, tile / 3, sel);
+        text(cr, e.name, row.x + nameInset, row.y + (rowH - textHeight(e.name, 15, false)) / 2, 15, false, fg, e.hidden ? kHiddenInk : 1, (wide ? sizeX - 12 : row.x + row.w - 20) - (row.x + nameInset), 0);
         if (wide) {
             if (!e.dir) text(cr, formatSize(e.size), sizeX, row.y + (rowH - 18) / 2, 13, false, fg, e.hidden ? kHiddenInk : 0.75, sizeW, 2);
             const std::string date = dateSort == Sort::Created
@@ -904,8 +906,10 @@ void drawList(cairo_t* cr, const Rect& area) {
 }
 
 void drawGrid(cairo_t* cr, const Rect& area) {
-    constexpr double tile = 96, cw = 128, ch = 148, gap = 6;
+    constexpr double gap = 6;
     const double usable = area.w - kBarW;
+    const double tile = std::clamp(usable - 16, 1.0, kFileIconSizes[g.iconSize].grid);
+    const double cw = tile + 32, ch = tile + 52;
     pane().columns = std::max(1, static_cast<int>(usable / (cw + gap)));
     const double spread = usable / pane().columns;  // the cells share the width, so the right edge is tidy
     pane().cellW = spread;
@@ -931,22 +935,22 @@ void drawGrid(cairo_t* cr, const Rect& area) {
             if (sel || hov) { src(cr, sel ? color("secondary_container") : mix(color("on_surface"), base, 0.07)); rrect(cr, cell.x, cell.y, cell.w, cell.h, 24); cairo_fill(cr); }
             dropRing(cr, cell, 24, i);
             if (cur && !sel) { src(cr, color("outline_variant")); cairo_set_line_width(cr, 1.5); rrect(cr, cell.x + 0.75, cell.y + 0.75, cell.w - 1.5, cell.h - 1.5, 23); cairo_stroke(cr); }
-            drawTile(cr, e, cell.x + (cell.w - tile) / 2, cell.y + 10, tile, 26, sel);
+            drawTile(cr, e, cell.x + (cell.w - tile) / 2, cell.y + 10, tile, tile * 26 / 96, sel);
             const Color fg = color(sel ? "on_secondary_container" : "on_surface");
             text(cr, e.name, cell.x + 6, cell.y + 10 + tile + 8, 13, false, fg, e.hidden ? kHiddenInk : 1, cell.w - 12, 1, true, 2);
         }
     cairo_restore(cr);
 }
 
-constexpr double kCompactRow = 34;
-
 void drawCompact(cairo_t* cr, const Rect& area) {
     Pane& p = pane();
-    p.rows = std::max(1, static_cast<int>((area.h - kBarW) / kCompactRow));
-    p.cellH = kCompactRow;
+    const double tile = kFileIconSizes[g.iconSize].compact, step = tile + 12;
+    const double nameInset = step;
+    p.rows = std::max(1, static_cast<int>((area.h - kBarW) / step));
+    p.cellH = step;
     const int total = static_cast<int>(p.view.size());
     p.columns = (total + p.rows - 1) / p.rows;
-    const int visibleColumns = std::max(1, static_cast<int>(area.w / 175));
+    const int visibleColumns = std::max(1, static_cast<int>(area.w / (tile + 153)));
     p.cellW = area.w / visibleColumns;
     p.scrollMax = std::max(0.0, p.columns * p.cellW - area.w);
     p.scroll = std::clamp(p.scroll, 0.0, p.scrollMax);
@@ -962,7 +966,7 @@ void drawCompact(cairo_t* cr, const Rect& area) {
             const int index = column * p.rows + row;
             if (index >= total) break;
             const Entry& e = entryAt(index);
-            const Rect cell{area.x + column * p.cellW - off + 2, area.y + row * kCompactRow, p.cellW - 4, kCompactRow - 2};
+            const Rect cell{area.x + column * p.cellW - off + 2, area.y + row * step, p.cellW - 4, step - 2};
             const bool selected = isSelected(e);
             const bool hovered = hotIn(cell, clip, Item, index);
             if (selected || hovered) {
@@ -977,9 +981,9 @@ void drawCompact(cairo_t* cr, const Rect& area) {
                 rrect(cr, cell.x + 0.75, cell.y + 0.75, cell.w - 1.5, cell.h - 1.5, 9);
                 cairo_stroke(cr);
             }
-            drawTile(cr, e, cell.x + 5, cell.y + 5, 22, 6, selected);
-            text(cr, e.name, cell.x + 34, cell.y + (cell.h - textHeight(e.name, 13, false)) / 2, 13, false,
-                 color(selected ? "on_secondary_container" : "on_surface"), e.hidden ? kHiddenInk : 1, cell.w - 40);
+            drawTile(cr, e, cell.x + 5, cell.y + 5, tile, tile * 6 / 22, selected);
+            text(cr, e.name, cell.x + nameInset, cell.y + (cell.h - textHeight(e.name, 13, false)) / 2, 13, false,
+                 color(selected ? "on_secondary_container" : "on_surface"), e.hidden ? kHiddenInk : 1, cell.w - nameInset - 6);
         }
     }
     cairo_restore(cr);
