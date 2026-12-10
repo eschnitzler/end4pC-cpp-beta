@@ -7,12 +7,24 @@ manual_upload() {
     xdg-open 'https://images.google.com/'
 }
 
-# The browser submits the crop from a private, blank handoff page so that
-# Lens returns the result into the same browser session.
-page=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/end4pc-lens-XXXXXX.html") || {
+open_browser() {
+    browser=$(xdg-settings get default-web-browser 2>/dev/null) || browser=
+    if [ -z "$browser" ]; then
+        browser=$(xdg-mime query default x-scheme-handler/https 2>/dev/null) || return 1
+    fi
+    [ -n "$browser" ] && gtk-launch -- "$browser" "$page"
+}
+
+# Bound the lifetime of the crop even if creating or opening the handoff fails.
+page=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/end4pc-lens-XXXXXX.html") || page=
+(sleep 900; rm -f -- "$capture" ${page:+"$page"}) </dev/null >/dev/null 2>&1 &
+if [ -z "$page" ]; then
     manual_upload
     exit
-}
+fi
+
+# Submit from a private, blank handoff page so Lens returns the result in the
+# same browser session.
 if ! {
     cat <<'HTML'
 <!doctype html>
@@ -68,11 +80,8 @@ if (history.state?.submitted) {
 </body>
 </html>
 HTML
-} > "$page" || ! xdg-open "$page"; then
+} > "$page" || ! open_browser; then
     rm -f -- "$page"
     manual_upload
     exit
 fi
-
-# Keep the crop available briefly for manual upload.
-(sleep 900; rm -f -- "$page" "$capture") </dev/null >/dev/null 2>&1 &
