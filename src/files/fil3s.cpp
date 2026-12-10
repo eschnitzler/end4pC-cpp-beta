@@ -222,6 +222,7 @@ struct App {
     int activePane = 0, hitPane = -1, hoverPane = -1;
     bool split = false;
     FolderView defaultView;
+    bool clock24 = true;
     bool placesOpen = true, compactPlaces = false, spaceAsPercent = true, favoritesFirst = true;
     IconStyle iconStyle = IconStyle::Expressive;
     AddressHints addressHints;
