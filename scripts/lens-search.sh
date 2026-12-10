@@ -21,24 +21,27 @@ if ! {
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <title>Google Lens</title>
-<noscript><meta http-equiv="refresh" content="0;url=https://images.google.com/"></noscript>
+<noscript><style>#manual { display: block !important; }</style></noscript>
 </head>
 <body>
 <form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload" hidden>
     <input type="file" name="encoded_image">
 </form>
-<script id="crop" type="application/octet-stream">
+<main id="manual" hidden>
+    <h1>Search the screenshot manually</h1>
 HTML
+    printf '<a id="crop" download="screenshot.png" href="data:image/png;base64,'
     base64 -w 0 < "$capture" &&
     cat <<'HTML'
-</script>
+">Save screenshot</a> · <a href="https://images.google.com/">Open Google Images</a>
+</main>
 <script>
-const manual = 'https://images.google.com/';
+const manual = document.getElementById('manual');
 if (history.state?.submitted) {
-    location.replace(manual);
+    manual.hidden = false;
 } else {
     try {
-        const decoded = atob(document.getElementById('crop').textContent);
+        const decoded = atob(document.getElementById('crop').href.split(',')[1]);
         const bytes = new Uint8Array(decoded.length);
         for (let i = 0; i < bytes.length; i++) bytes[i] = decoded.charCodeAt(i);
         const png = new DataView(bytes.buffer);
@@ -58,7 +61,7 @@ if (history.state?.submitted) {
         history.replaceState({submitted: true}, '');
         form.submit();
     } catch {
-        location.replace(manual);
+        manual.hidden = false;
     }
 }
 </script>
@@ -71,6 +74,5 @@ HTML
     exit
 fi
 
-notify-send -a end4pC 'Google Lens' "Searching in your browser. For manual upload, use: $capture"
 # Keep the crop available briefly for manual upload.
 (sleep 900; rm -f -- "$page" "$capture") </dev/null >/dev/null 2>&1 &
