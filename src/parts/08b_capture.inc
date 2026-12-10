@@ -778,7 +778,7 @@ bool capPrepareForOcr(const std::string& file) {
     return ok;
 }
 
-// Text recognition (tesseract, the text goes to the clipboard) or a Google Lens search (the area is uploaded to uguu.se, which keeps it a few hours).
+// OCR, QR decoding or a direct Google Lens search for the selected area.
 void captureRecognize(App& app, int mode) {
     const bool lens = mode == 1;
     Capture& c = app.cap;
@@ -786,6 +786,25 @@ void captureRecognize(App& app, int mode) {
     capCommitText(c);
     if (!c.has) { c.has = true; c.sx = 0; c.sy = 0; c.sw = c.w; c.sh = c.h; }
     std::filesystem::create_directories(capCacheDir());
+    if (lens) {
+        // Each pending upload owns a private file. A failed upload leaves it available for manual search.
+        std::string image = capCacheDir() + "/lens-XXXXXX.png";
+        const int fd = mkstemps(image.data(), 4);
+        if (fd < 0) {
+            runDetached({"notify-send", "-a", "end4pC", "Google Lens", "Could not save the selected area"});
+            return;
+        }
+        close(fd);
+        if (!capWrite(app, image)) {
+            unlink(image.c_str());
+            runDetached({"notify-send", "-a", "end4pC", "Google Lens", "Could not save the selected area"});
+            return;
+        }
+        closeCapture(app);
+        const std::string script = assetsDir() + "/../scripts/lens-search.sh";
+        runDetached({"sh", script.c_str(), image.c_str()});
+        return;
+    }
     const std::string file = capCacheDir() + "/capture-search.png";
     bool ok = capWrite(app, file);
     if (ok && mode == 0) capPrepareForOcr(file);
@@ -797,14 +816,6 @@ void captureRecognize(App& app, int mode) {
             "f=\"$1\"; text=$(ZXingReader -single -bytes \"$f\" 2>/dev/null || zbarimg -q --raw \"$f\" 2>/dev/null); rm -f \"$f\"; "
             "if [ -n \"$text\" ]; then printf %s \"$text\" | wl-copy; notify-send -a end4pC 'QR code read, copied' \"$(printf %s \"$text\" | head -c 240)\"; "
             "else notify-send -a end4pC 'No QR code found' 'Try a selection that holds the whole code'; fi";
-        runDetached({"bash", "-c", kScript, "bash", file.c_str()});
-        return;
-    }
-    if (lens) {
-        static const char* kScript =
-            "f=\"$1\"; notify-send -a end4pC 'Google Lens' 'Uploading the area to uguu.se (kept for about 3 hours)'; "
-            "url=$(curl -sf -m 30 -F \"files[]=@$f\" https://uguu.se/upload | jq -r '.files[0].url // empty'); rm -f \"$f\"; "
-            "if [ -n \"$url\" ]; then xdg-open \"https://lens.google.com/uploadbyurl?url=$url\"; else notify-send -a end4pC 'Google Lens' 'The upload failed'; fi";
         runDetached({"bash", "-c", kScript, "bash", file.c_str()});
         return;
     }
