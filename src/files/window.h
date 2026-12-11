@@ -1905,13 +1905,18 @@ void refreshClockFormat(Clock::time_point now) {
     nextCheck = now + std::chrono::milliseconds(500);
 
     static fs::file_time_type lastWrite{};
+    static std::string lastPath;
     const std::string path = configPath();
     std::error_code ec;
     const auto stamp = fs::last_write_time(path, ec);
-    if (stamp == lastWrite) return;
+    if (ec || (path == lastPath && stamp == lastWrite)) return;
+    std::ifstream config(path);
+    std::ostringstream contents;
+    if (!config || !(contents << config.rdbuf())) return;
     lastWrite = stamp;
+    lastPath = path;
     std::string value;
-    const bool clock24 = !jsonValue(readFile(path), "clock24", value) || value != "0";
+    const bool clock24 = !jsonValue(contents.str(), "clock24", value) || value != "0";
     if (clock24 != g.clock24) {
         g.clock24 = clock24;
         g.dirty = true;
