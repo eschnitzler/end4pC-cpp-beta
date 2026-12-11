@@ -870,27 +870,37 @@ void captureRecordStart(App& app) {
     drawAll(app);
 }
 
+cairo_surface_t* capLoadShot(const std::string& path) {
+#ifdef END4PC_HAVE_CAPTURE_PNG
+    if (std::FILE* file = std::fopen(path.c_str(), "rb")) {
+        cairo_surface_t* shot = capturepng::readPlainRgb(file);
+        std::fclose(file);
+        if (shot) return shot;
+    }
+#endif
+    GdkPixbuf* pb = gdk_pixbuf_new_from_file(path.c_str(), nullptr);
+    if (!pb) return nullptr;
+    cairo_surface_t* shot = surfaceFromPixbuf(pb);
+    g_object_unref(pb);
+    return shot;
+}
+
 void openCapture(App& app, bool record, int autoAct) {
     Capture& c = app.cap;
     if (c.open() || !app.compositor || !app.layerShell || !app.shm) return;
     if (anyPopupOpen(app)) { closeAllPopups(app); syncCatcher(app); drawAll(app); usleep(120000); }
-    std::string info = wmFocusedOutputInfo();
-    while (!info.empty() && (info.back() == '\n' || info.back() == ' ')) info.pop_back();
-    std::string mon;
+    std::string mon, windowMonitor;
     int monX = 0, monY = 0;
-    {
-        std::istringstream in(info);
-        in >> mon >> monX >> monY;
-    }
+    std::istringstream info(capFocusedOutputInfo(windowMonitor));
+    info >> mon >> monX >> monY;
     if (mon.empty()) return;
     std::filesystem::create_directories(capCacheDir());
     const std::string shot = capCacheDir() + "/capture-shot.png";
     unlink(shot.c_str());
-    const std::string windowMonitor = app.cfg.screenshotWindows && !record && !autoAct && wmKind() == Wm::Hyprland
-        ? capWindowMonitor(mon) : "";
-    captureArgv({"grim", "-o", mon, shot});
-    GdkPixbuf* pb = gdk_pixbuf_new_from_file(shot.c_str(), nullptr);
-    if (!pb) { runDetached({"notify-send", "-a", "end4pC", "Screenshot", "The screen could not be captured (is grim installed?)"}); return; }
+    // This full-screen PNG is decoded immediately. Only compress the user's final crop.
+    captureArgv({"grim", "-l", "0", "-o", mon, shot});
+    cairo_surface_t* image = capLoadShot(shot);
+    if (!image) { runDetached({"notify-send", "-a", "end4pC", "Screenshot", "The screen could not be captured (is grim installed?)"}); return; }
     c = Capture{};
     c.record = record;
     c.autoAct = autoAct;
@@ -900,10 +910,9 @@ void openCapture(App& app, bool record, int autoAct) {
     c.monName = mon;
     c.monX = monX;
     c.monY = monY;
-    c.shot = surfaceFromPixbuf(pb);
-    g_object_unref(pb);
+    c.shot = image;
     c.shotFile = shot;
-    capLoadWindows(c, windowMonitor);
+    if (app.cfg.screenshotWindows && !record && !autoAct) capLoadWindows(c, windowMonitor);
     c.surface = wl_compositor_create_surface(app.compositor);
     attachScale(app, c.scale, c.surface, [&app] { captureRedraw(app); });
     wl_output* output = nullptr;
