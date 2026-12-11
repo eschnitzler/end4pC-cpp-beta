@@ -897,8 +897,8 @@ void drawList(cairo_t* cr, const Rect& area) {
         if (wide) {
             if (!e.dir) text(cr, formatSize(e.size), sizeX, row.y + (rowH - 18) / 2, 13, false, fg, e.hidden ? kHiddenInk : 0.75, sizeW, 2);
             const std::string date = dateSort == Sort::Created
-                ? (e.created ? formatDate(e.created->tv_sec) : "—")
-                : formatDate(dateSort == Sort::Accessed ? e.atime : e.mtime);
+                ? (e.created ? formatDate(e.created->tv_sec, g.clock24) : "—")
+                : formatDate(dateSort == Sort::Accessed ? e.atime : e.mtime, g.clock24);
             text(cr, date, dateX, row.y + (rowH - 18) / 2, 13, false, fg, e.hidden ? kHiddenInk : 0.75, dateW, 2);
         }
     }

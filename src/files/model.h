@@ -76,16 +76,17 @@ std::string formatSize(uint64_t b) {
     else std::snprintf(buf, sizeof buf, v < 10 ? "%.1f %s" : "%.0f %s", v, units[u]);
     return buf;
 }
-std::string formatDate(time_t t) {
+std::string formatDate(time_t t, bool clock24) {
     if (t == 0) return "";
     struct tm tmv{};
     localtime_r(&t, &tmv);
     const time_t now = time(nullptr);
     struct tm nowTm{};
     localtime_r(&now, &nowTm);
-    char buf[32];
-    std::strftime(buf, sizeof buf, tmv.tm_year == nowTm.tm_year ? "%d %b %H:%M" : "%d %b %Y", &tmv);
-    return buf;
+    const char* format = "%d %b %Y";
+    if (tmv.tm_year == nowTm.tm_year) format = clock24 ? "%d %b %H:%M" : "%d %b %-I:%M %p";
+    char buf[64];
+    return std::strftime(buf, sizeof buf, format, &tmv) ? buf : "";
 }
 
 // ---- preferences -----------------------------------------------------------------------------------------------------------------------

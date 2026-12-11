@@ -1920,6 +1920,30 @@ void updateStatus(Clock::time_point now) {
     p.statusProbe->request(std::move(request));
 }
 
+void refreshClockFormat(Clock::time_point now) {
+    static Clock::time_point nextCheck{};
+    if (now < nextCheck) return;
+    nextCheck = now + std::chrono::milliseconds(500);
+
+    static fs::file_time_type lastWrite{};
+    static std::string lastPath;
+    const std::string path = configPath();
+    std::error_code ec;
+    const auto stamp = fs::last_write_time(path, ec);
+    if (ec || (path == lastPath && stamp == lastWrite)) return;
+    std::ifstream config(path);
+    std::ostringstream contents;
+    if (!config || !(contents << config.rdbuf())) return;
+    lastWrite = stamp;
+    lastPath = path;
+    std::string value;
+    const bool clock24 = !jsonValue(contents.str(), "clock24", value) || value != "0";
+    if (clock24 != g.clock24) {
+        g.clock24 = clock24;
+        g.dirty = true;
+    }
+}
+
 // Once per turn of the loop: what the threads finished, what changed on disk, the colours, the repeat of a key.
 void tick() {
     applyPreviewResults();
@@ -1974,6 +1998,7 @@ void tick() {
         g.repeatAt = now + std::chrono::milliseconds(std::max(1, 1000 / std::max(1, g.kbRate)));
     }
     updateAddressHints(now);
+    refreshClockFormat(now);
     if (mtimeOf(colorsPath()) != g_colorsStamp) { loadColors(); g.dirty = true; }
     if (pane().lasso) {  // near the top or bottom edge the folder scrolls by itself, so the lasso can reach what is out of sight
         const double edge = 36, speed = 14;
