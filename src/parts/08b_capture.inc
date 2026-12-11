@@ -126,7 +126,6 @@ void closeCapture(App& app) {
         if (b.buf) wl_buffer_destroy(b.buf);
         if (b.data) munmap(b.data, b.size);
     }
-    if (!c.shotFile.empty()) unlink(c.shotFile.c_str());
     c = Capture{};
     app.onCap = false;
     app.cursorShape = -1;
@@ -885,6 +884,24 @@ cairo_surface_t* capLoadShot(const std::string& path) {
     return shot;
 }
 
+cairo_surface_t* capFreezeOutput(const std::string& monitor) {
+    const std::string cache = capCacheDir();
+    std::error_code ec;
+    std::filesystem::create_directories(cache, ec);
+    if (ec) return nullptr;
+
+    std::string shot = cache + "/capture-shot-XXXXXX.png";
+    const int fd = mkstemps(shot.data(), 4);
+    if (fd < 0) return nullptr;
+    close(fd);
+
+    // Decode the private working file immediately. Only the final crop is compressed.
+    captureArgv({"grim", "-l", "0", "-o", monitor, shot});
+    cairo_surface_t* image = capLoadShot(shot);
+    unlink(shot.c_str());
+    return image;
+}
+
 void openCapture(App& app, bool record, int autoAct) {
     Capture& c = app.cap;
     if (c.open() || !app.compositor || !app.layerShell || !app.shm) return;
@@ -894,12 +911,7 @@ void openCapture(App& app, bool record, int autoAct) {
     std::istringstream info(capFocusedOutputInfo(windowMonitor));
     info >> mon >> monX >> monY;
     if (mon.empty()) return;
-    std::filesystem::create_directories(capCacheDir());
-    const std::string shot = capCacheDir() + "/capture-shot.png";
-    unlink(shot.c_str());
-    // This full-screen PNG is decoded immediately. Only compress the user's final crop.
-    captureArgv({"grim", "-l", "0", "-o", mon, shot});
-    cairo_surface_t* image = capLoadShot(shot);
+    cairo_surface_t* image = capFreezeOutput(mon);
     if (!image) { runDetached({"notify-send", "-a", "end4pC", "Screenshot", "The screen could not be captured (is grim installed?)"}); return; }
     c = Capture{};
     c.record = record;
@@ -911,7 +923,6 @@ void openCapture(App& app, bool record, int autoAct) {
     c.monX = monX;
     c.monY = monY;
     c.shot = image;
-    c.shotFile = shot;
     if (app.cfg.screenshotWindows && !record && !autoAct) capLoadWindows(c, windowMonitor);
     c.surface = wl_compositor_create_surface(app.compositor);
     attachScale(app, c.scale, c.surface, [&app] { captureRedraw(app); });
