@@ -101,7 +101,7 @@ All take `toggle` (the default), `open` or `close` unless noted.
 |---|---|
 | `screenshot [region\|screen\|window\|edit]` | Take a screenshot (default: `region`, with annotations) |
 | `screenshot ocr` | Select an area and copy its text (needs `tesseract`) |
-| `screenshot lens` | Select an area and search it directly in Google Lens using your browser |
+| `screenshot lens` | Send the selected image to Google Lens using your default browser. This uses an undocumented Google endpoint that may change |
 | `screenshot qr` | Select an area and read the QR code in it |
 | `qr <text>` | Show the QR code of a text or link |
 | `recording` | Prints `recording` or `idle` |

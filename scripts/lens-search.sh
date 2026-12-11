@@ -11,17 +11,18 @@ fail() {
 
 open_browser() {
     browser=$(xdg-settings get default-web-browser 2>/dev/null) || browser=
-    if [ -z "$browser" ]; then
-        browser=$(xdg-mime query default x-scheme-handler/https 2>/dev/null) || return 1
+    if [ -n "$browser" ] && gtk-launch -- "$browser" "$page"; then
+        return 0
     fi
-    [ -n "$browser" ] && gtk-launch -- "$browser" "$page"
+    fallback=$(xdg-mime query default x-scheme-handler/https 2>/dev/null) || return 1
+    [ -n "$fallback" ] && [ "$fallback" != "$browser" ] && gtk-launch -- "$fallback" "$page"
 }
 
 # Submit from a private, blank handoff page so Lens returns the result in the
 # same browser session.
 page=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/end4pc-lens-XXXXXX.html") || fail
 {
-    cat <<'HTML'
+    cat <<'HTML' &&
 <!doctype html>
 <html lang="en">
 <head>

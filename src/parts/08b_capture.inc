@@ -787,6 +787,11 @@ void captureRecognize(App& app, int mode) {
     if (!c.has) { c.has = true; c.sx = 0; c.sy = 0; c.sw = c.w; c.sh = c.h; }
     std::filesystem::create_directories(capCacheDir());
     if (lens) {
+        std::string script = assetsDir() + "/../scripts/lens-search.sh";
+        if (access(script.c_str(), X_OK) != 0) {
+            runDetached({"notify-send", "-a", "end4pC", "Google Lens", "Could not start the Google Lens helper"});
+            return;
+        }
         // Each pending upload owns a private file.
         std::string image = capCacheDir() + "/lens-XXXXXX.png";
         const int fd = mkstemps(image.data(), 4);
@@ -800,9 +805,28 @@ void captureRecognize(App& app, int mode) {
             runDetached({"notify-send", "-a", "end4pC", "Google Lens", "Could not save the selected area"});
             return;
         }
+        // Launch the executable directly so a failed handoff leaves cleanup with the shell.
+        pid_t helper;
+        char* args[] = {script.data(), image.data(), nullptr};
+        posix_spawnattr_t attributes;
+        int launchError = posix_spawnattr_init(&attributes);
+        if (launchError == 0) {
+            sigset_t mask, defaults;
+            sigemptyset(&mask);
+            sigemptyset(&defaults);
+            sigaddset(&defaults, SIGCHLD);
+            posix_spawnattr_setsigmask(&attributes, &mask);
+            posix_spawnattr_setsigdefault(&attributes, &defaults);
+            posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+            launchError = posix_spawn(&helper, script.c_str(), nullptr, &attributes, args, environ);
+            posix_spawnattr_destroy(&attributes);
+        }
+        if (launchError != 0) {
+            unlink(image.c_str());
+            runDetached({"notify-send", "-a", "end4pC", "Google Lens", "Could not start the Google Lens helper"});
+            return;
+        }
         closeCapture(app);
-        const std::string script = assetsDir() + "/../scripts/lens-search.sh";
-        runDetached({"sh", script.c_str(), image.c_str()});
         return;
     }
     const std::string file = capCacheDir() + "/capture-search.png";
