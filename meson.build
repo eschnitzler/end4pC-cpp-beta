@@ -210,8 +210,17 @@ endif
 # View3r: the document viewer (src/pdf/). poppler reads and draws the pages in a thread of its own; where the pages go (zoom, turn, fit) is tested alone.
 poppler_glib = dependency('poppler-glib', required: false)
 if 'view3r' in apps and poppler_glib.found()
+  poppler_core = dependency('poppler', required: false)
+  view3r_deps = [wayland_client, pangocairo, pangoft2, fontconfig, gdkpixbuf, rsvg, xkb, threads, poppler_glib]
+  view3r_args = []
+  # The Splash and catalog headers are optional on distributions that ship only the GLib API.
+  if poppler_core.found() and meson.get_compiler('cpp').has_header('SplashOutputDev.h', dependencies: poppler_core)
+    view3r_deps += [poppler_core]
+    view3r_args += ['-DVIEW3R_HAVE_FORM_APPEARANCES']
+  endif
   executable('end4pC-view3r', 'src/pdf/view3r.cpp', generated,
-    dependencies: [wayland_client, pangocairo, pangoft2, fontconfig, gdkpixbuf, rsvg, xkb, threads, poppler_glib],
+    dependencies: view3r_deps,
+    cpp_args: view3r_args,
     install: false)
   test('pdf', executable('pdf-test', 'tests/pdf/test_pdf.cpp', cpp_args: ['-O1'], install: false), timeout: 30)
 endif

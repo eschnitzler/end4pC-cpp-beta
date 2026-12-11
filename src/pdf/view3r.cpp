@@ -1,5 +1,5 @@
 // View3r: the document viewer of the shell. A window of its own (a separate program, like Play3r, Fil3s, T3xt, Imag3s, Vid3os and Calculat3): it shows a PDF
-// in pages or spreads you can scroll through, zooms, turns, searches, follows the links and selects text to copy. poppler (poppler-glib) reads and
+// in pages or spreads you can scroll through, zooms, turns, searches, follows the links and selects text to copy. Poppler reads and
 // draws the pages in a thread of its own, so the window never waits for one. No toolkit.
 //   end4pC-view3r [file.pdf]     without arguments it asks for a document
 #include <cairo.h>
@@ -11,6 +11,12 @@
 #include <pango/pangocairo.h>
 #include <poll.h>
 #include <poppler.h>
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+#include <Catalog.h>
+#include <PDFDoc.h>
+#include <SplashOutputDev.h>
+#include <splash/SplashBitmap.h>
+#endif
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -104,6 +110,9 @@ struct Done { Want w; cairo_surface_t* s = nullptr; };
 struct Loaded {
     uint64_t serial = 0;
     PopplerDocument* doc = nullptr;
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+    std::unique_ptr<PDFDoc> formRenderDoc;
+#endif
     std::string path, title, error;
     bool encrypted = false;
     std::vector<pv::Size> sizes;
@@ -158,6 +167,9 @@ struct App {
 
     // The document.
     PopplerDocument* doc = nullptr;
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+    std::unique_ptr<PDFDoc> formRenderDoc;
+#endif
     std::mutex docMutex;               // every call into poppler holds it (the drawing thread, the search thread and this one)
     std::atomic<uint64_t> docSerial{0};
     std::string path, title;

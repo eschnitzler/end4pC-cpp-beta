@@ -21,8 +21,9 @@ fontconfig
 ffmpeg
 taglib
 pipewire
-# View3r (the PDF viewer): poppler reads and draws the pages
+# View3r (the PDF viewer): Poppler metadata and Splash rendering
 poppler-glib
+poppler
 
 # --- the session (the compositors themselves are in packages/compositors/: you pick them in the installer)
 hyprpicker

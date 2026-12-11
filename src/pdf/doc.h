@@ -48,6 +48,25 @@ void collectOutline(PopplerDocument* doc, PopplerIndexIter* iter, int depth, int
     } while (poppler_index_iter_next(iter) && out.size() < 5000);
 }
 
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+std::unique_ptr<PDFDoc> openFormRenderDoc(PopplerDocument* metadata, const std::string& path,
+                                          const std::string& password) {
+    if (poppler_document_get_n_signatures(metadata) == 0) return nullptr;
+    const auto credentials = password.empty() ? std::optional<GooString>{} : std::optional<GooString>{password};
+    auto doc = std::make_unique<PDFDoc>(std::make_unique<GooString>(path), credentials, credentials);
+    if (!doc->isOk()) return nullptr;
+    auto* form = doc->getCatalog()->getAcroForm();
+    if (!form->isDict()) return nullptr;
+    const auto regenerate = form->dictLookup("NeedAppearances");
+    if (!regenerate.isBool() || !regenerate.getBool()) return nullptr;
+
+    // Prefer the saved field graphics in forms with signature fields. Poppler can still
+    // generate an appearance for a widget that has none. Only this render copy is changed.
+    form->dictSet("NeedAppearances", Object(false));
+    return doc;
+}
+#endif
+
 // Opens a document in a thread (a long one takes a moment to read): the result waits in g.loaded for the loop.
 void startLoad(const std::string& path, const std::string& password) {
     const uint64_t serial = g.docSerial.load() + 1;
@@ -75,6 +94,9 @@ void startLoad(const std::string& path, const std::string& password) {
             }
             if (n == 0) { g_object_unref(out.doc); out.doc = nullptr; out.error = i18n::tr("This document has no pages"); }
             else {
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+                out.formRenderDoc = openFormRenderDoc(out.doc, path, password);
+#endif
                 if (gchar* t = poppler_document_get_title(out.doc)) { out.title = t; g_free(t); }
                 if (PopplerIndexIter* iter = poppler_index_iter_new(out.doc)) {
                     collectOutline(out.doc, iter, 0, n, out.outline);
@@ -91,6 +113,35 @@ void startLoad(const std::string& path, const std::string& password) {
 }
 
 // ---- drawing a page (in the thread) ------------------------------------------------------------------------------------------------------
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+bool renderSavedFormPage(PDFDoc& doc, const Want& w, double scale, cairo_surface_t* surface) {
+    if (w.page < 0 || w.page >= doc.getNumPages()) return false;
+    SplashColor paper{255, 255, 255};
+    SplashOutputDev renderer(splashModeRGB8, 4, paper);
+    renderer.setFontAntialias(true);
+    renderer.setVectorAntialias(true);
+    renderer.startDoc(&doc);
+    const int width = cairo_image_surface_get_width(surface), height = cairo_image_surface_get_height(surface);
+    doc.displayPageSlice(&renderer, w.page + 1, 72 * scale, 72 * scale, 90 * (w.rot & 3),
+                         false, true, false, 0, 0, width, height);
+    const auto* bitmap = renderer.getBitmap();
+    if (!bitmap || bitmap->getWidth() != width || bitmap->getHeight() != height) return false;
+
+    cairo_surface_flush(surface);
+    auto* pixels = cairo_image_surface_get_data(surface);
+    const int stride = cairo_image_surface_get_stride(surface);
+    for (int y = 0; y < height; ++y) {
+        const auto* row = bitmap->getDataPtr() + static_cast<size_t>(y) * bitmap->getRowSize();
+        auto* dest = reinterpret_cast<uint32_t*>(pixels + static_cast<size_t>(y) * stride);
+        for (int x = 0; x < width; ++x)
+            dest[x] = 0xff000000u | (uint32_t(row[3 * x]) << 16) |
+                      (uint32_t(row[3 * x + 1]) << 8) | uint32_t(row[3 * x + 2]);
+    }
+    cairo_surface_mark_dirty(surface);
+    return true;
+}
+#endif
+
 cairo_surface_t* renderPage(const Want& w) {
     std::unique_lock<std::mutex> lock(g.docMutex);
     if (!g.doc || w.doc != g.docSerial.load()) return nullptr;
@@ -105,18 +156,24 @@ cairo_surface_t* renderPage(const Want& w) {
     const int iw = std::max(1, static_cast<int>(std::lround(t.w * s))), ih = std::max(1, static_cast<int>(std::lround(t.h * s)));
     cairo_surface_t* img = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, iw, ih);
     if (cairo_surface_status(img) != CAIRO_STATUS_SUCCESS) { cairo_surface_destroy(img); g_object_unref(page); return nullptr; }
-    cairo_t* cr = cairo_create(img);
-    cairo_set_source_rgb(cr, 1, 1, 1);
-    cairo_paint(cr);
-    switch (w.rot & 3) {
-        case 1: cairo_translate(cr, ph * s, 0); cairo_rotate(cr, M_PI / 2); break;
-        case 2: cairo_translate(cr, pw * s, ph * s); cairo_rotate(cr, M_PI); break;
-        case 3: cairo_translate(cr, 0, pw * s); cairo_rotate(cr, -M_PI / 2); break;
-        default: break;
+    bool rendered = false;
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+    if (g.formRenderDoc) rendered = renderSavedFormPage(*g.formRenderDoc, w, s, img);
+#endif
+    if (!rendered) {
+        cairo_t* cr = cairo_create(img);
+        cairo_set_source_rgb(cr, 1, 1, 1);
+        cairo_paint(cr);
+        switch (w.rot & 3) {
+            case 1: cairo_translate(cr, ph * s, 0); cairo_rotate(cr, M_PI / 2); break;
+            case 2: cairo_translate(cr, pw * s, ph * s); cairo_rotate(cr, M_PI); break;
+            case 3: cairo_translate(cr, 0, pw * s); cairo_rotate(cr, -M_PI / 2); break;
+            default: break;
+        }
+        cairo_scale(cr, s, s);
+        poppler_page_render(page, cr);
+        cairo_destroy(cr);
     }
-    cairo_scale(cr, s, s);
-    poppler_page_render(page, cr);
-    cairo_destroy(cr);
     g_object_unref(page);
     lock.unlock();
     if (w.pageColor != PageColor::Light) {

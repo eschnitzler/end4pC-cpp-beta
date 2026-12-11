@@ -23,8 +23,9 @@ libglvnd-devel
 ffmpeg-free-devel
 taglib-devel
 pipewire-devel
-# View3r (the PDF viewer): poppler reads and draws the pages
+# View3r (the PDF viewer): Poppler metadata and Splash rendering
 poppler-glib-devel
+poppler-devel
 # the video on the lock screen and the software store
 mpv-devel
 libjxl-devel

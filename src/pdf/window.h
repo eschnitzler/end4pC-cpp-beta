@@ -130,6 +130,9 @@ void applyLoaded() {
             std::lock_guard<std::mutex> lock(g.docMutex);
             if (g.doc) g_object_unref(g.doc);
             g.doc = l.doc;
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+            g.formRenderDoc = std::move(l.formRenderDoc);
+#endif
             g.docSerial = l.serial;
         }
         clearDocumentState();
@@ -985,6 +988,9 @@ int run(int argc, char** argv) {
         std::lock_guard<std::mutex> lock(g.docMutex);
         if (g.doc) g_object_unref(g.doc);
         g.doc = nullptr;
+#ifdef VIEW3R_HAVE_FORM_APPEARANCES
+        g.formRenderDoc.reset();
+#endif
     }
     g_object_unref(g_measure);
     cairo_destroy(dcr);
