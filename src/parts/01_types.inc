@@ -1653,6 +1653,8 @@ struct OverviewState {  // the overview (SUPER + O): a strip with every workspac
     int resZone = 0;
     bool gapsPending = false;                  // the gaps wait for the first frames (they resize the windows, and a capture of a window that is resizing fails)
     std::chrono::steady_clock::time_point gapsAt{}, layoutSettlesAt{};
+    cairo_surface_t* slideImage = nullptr;      // workspace strip at rest, reused while sliding
+    double closeFrom = 0;                      // last drawn opening position
     bool closing = false;                      // sliding out; it goes when it is out
     std::chrono::steady_clock::time_point openT0{}, closeT0{};
     bool withLauncher = false;                 // opened together with the launcher: each closes the other
