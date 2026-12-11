@@ -784,6 +784,7 @@ void onOvConfigure(void* d, zwlr_layer_surface_v1* layer, uint32_t serial, uint3
     if (!O.configured) {
         O.openT0 = std::chrono::steady_clock::now();
         O.nextDraw = O.openT0;
+        O.gapsAt = O.openT0 + std::chrono::milliseconds(150);
     }
     O.width = static_cast<int>(w);
     O.height = static_cast<int>(h);
@@ -874,7 +875,6 @@ void openOverview(App& app, const std::string& output) {
     // the windows make room for the strip, but only once their first frames are in (see ovApplyGaps)
     ovEscapeKey(true);
     O.gapsPending = app.cfg.overviewPlacement == "retile";
-    O.gapsAt = O.openT0 + std::chrono::milliseconds(150);
     if (O.gapsPending && (!app.cfg.overviewLive || O.wins.empty())) ovApplyGaps(app);
     O.nextRefresh = O.openT0 + (app.cfg.overviewLive ? kOvLiveGeometryPoll : kOvIconGeometryPoll);
     O.switchedAt = std::chrono::steady_clock::now();
@@ -1018,13 +1018,16 @@ void ovTick(App& app, std::chrono::steady_clock::time_point now) {
     OverviewState& O = app.ov;
     if (!O.surface) return;
     if (O.gapsPending && O.configured && !O.closing) {
-        const bool framed = std::all_of(O.wins.begin(), O.wins.end(), [](const auto& w) { return w->dead || !w->ses || w->last; });
+        const bool framed = std::all_of(O.wins.begin(), O.wins.end(), [](const auto& w) {
+            return w->dead || !w->ses || w->frames > 0;
+        });
         if (framed || now >= O.gapsAt) ovApplyGaps(app);
     }
     const bool sliding = O.closing || now - O.openT0 < std::chrono::milliseconds(kOvInMs);
     if (O.closing && now - O.closeT0 >= std::chrono::milliseconds(kOvOutMs)) { destroyOverview(app); return; }
     // The window-list query blocks the event loop. Leave due refreshes queued while the strip moves.
-    if (O.configured && !sliding && !O.slideImage) {
+    const bool settled = O.configured && !sliding && !O.slideImage;
+    if (settled) {
         const bool refreshQueued = O.reloadAt != std::chrono::steady_clock::time_point{} && now >= O.reloadAt;
         if (refreshQueued || now >= O.nextRefresh) {
             ovRefresh(app);
@@ -1038,11 +1041,22 @@ void ovTick(App& app, std::chrono::steady_clock::time_point now) {
             } else O.reloadAt = {};
         }
     }
-    if (!O.closing && !app.onOv && now >= O.nextPoll) { ovPollDrag(app); O.nextPoll = now + std::chrono::milliseconds(50); }
-    if (O.configured && !O.closing) ovUpdateCaptures(app);
-    if (app.cfg.overviewLive && !O.closing)
-        for (auto& w : O.wins)
-            if (!w->dead && w->sized && !w->inFlight && now >= w->next && (!sliding || !w->last)) ovRequestFrame(*w);
+    if (settled && !app.onOv && now >= O.nextPoll) {
+        ovPollDrag(app);
+        O.nextPoll = now + std::chrono::milliseconds(50);
+    }
+    if (O.configured && !O.closing) {
+        ovUpdateCaptures(app);
+        if (app.cfg.overviewLive) {
+            // A cached thumbnail can be shown immediately, but each window still needs a fresh frame.
+            const auto request = [&](OvWin& w) {
+                if (!w.dead && w.sized && !w.inFlight && now >= w.next && (settled || w.frames == 0))
+                    ovRequestFrame(w);
+            };
+            for (auto& w : O.wins) if (w->ws == O.sel) request(*w);
+            for (auto& w : O.wins) if (w->ws != O.sel) request(*w);
+        }
+    }
     const bool fast = app.cfg.overviewLive && now < O.captureBoostUntil;
     if ((sliding || O.dirty || O.slideImage) && O.configured && now >= O.nextDraw) {
         drawOverview(app);
