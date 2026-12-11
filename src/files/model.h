@@ -937,6 +937,16 @@ bool deleteForever(const std::string& path, std::string& error) {
     return true;
 }
 
+bool deleteTrashEntry(const std::string& path, std::string& error) {
+    const fs::path item(path);
+    if (item.parent_path() != trashFiles() || item.filename().empty() ||
+        item.filename() == "." || item.filename() == "..") {
+        error = i18n::tr("This item is outside the Trash");
+        return false;
+    }
+    return deleteForever(path, error);
+}
+
 // The duration of a media file, asked to ffprobe directly (no shell: the name of the file is never parsed by anything but ffprobe).
 double probeDuration(const std::string& path) {
     int out[2];
@@ -980,7 +990,7 @@ struct Cmd {
 };
 
 // One worker thread does the operations one after the other, with a line of status for the window.
-enum class Op { Copy, Duplicate, Move, Trash, Restore, Delete, Command, CopyText };
+enum class Op { Copy, Duplicate, Move, Trash, Restore, Delete, EmptyTrash, Command, CopyText };
 struct Job { Op op; std::vector<std::string> paths; std::string dest; std::vector<Cmd> cmds; };
 struct Worker {
     std::mutex mutex;
@@ -1148,6 +1158,7 @@ struct Worker {
                 }
                 else if (job.op == Op::Trash) ok = trashOne(p, error);
                 else if (job.op == Op::Restore) ok = restoreOne(p, error);
+                else if (job.op == Op::EmptyTrash) ok = deleteTrashEntry(p, error);
                 else ok = deleteForever(p, error);
                 std::lock_guard<std::mutex> lock(mutex);
                 label = name;

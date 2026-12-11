@@ -557,13 +557,17 @@ void emptyTrash() {
     std::vector<std::string> all;
     std::error_code ec;
     for (fs::directory_iterator it(trashFiles(), ec), end; !ec && it != end; it.increment(ec)) all.push_back(it->path().string());
-    if (!all.empty()) g.worker.submit({Op::Delete, all, "", {}});
+    if (ec && ec != std::errc::no_such_file_or_directory) {
+        say(i18n::tr("Could not read the Trash"));
+        return;
+    }
+    if (!ec && !all.empty()) g.worker.submit({Op::EmptyTrash, std::move(all), "", {}});
 }
 void openDialog(Dlg d, const std::string& initial, const std::string& target) {
     g.dialog = d;
     g.dialogField = {initial, initial.size()};
     g.dialogTarget = target;
-    g.focus = d == Dlg::ConfirmDelete ? 0 : 2;
+    g.focus = isDeleteConfirmation(d) ? 0 : 2;
     g.caretReset = Clock::now();
     g.dirty = true;
 }
@@ -577,6 +581,11 @@ void startRename() {
 }
 void closeDialog() { g.dialog = Dlg::None; g.focus = 0; g.dirty = true; }
 void commitDialog() {
+    if (g.dialog == Dlg::ConfirmEmptyTrash) {
+        closeDialog();
+        emptyTrash();
+        return;
+    }
     if (g.dialog == Dlg::ConfirmDelete) {
         const auto paths = selectedPaths();
         closeDialog();
@@ -1164,7 +1173,7 @@ void runAct(const MenuItem& m) {
         case Act::Trash: trashSelection(); break;
         case Act::Delete: askDeleteForever(); break;
         case Act::Restore: restoreSelection(); break;
-        case Act::EmptyTrash: if (!pane().entries.empty()) { pane().selected.clear(); selectAll(); g.dialog = Dlg::ConfirmDelete; } break;
+        case Act::EmptyTrash: openDialog(Dlg::ConfirmEmptyTrash); break;
         case Act::NewFolder: openDialog(Dlg::NewFolder, i18n::tr("New folder")); break;
         case Act::NewFile: openDialog(Dlg::NewFile, i18n::tr("New file")); break;
         case Act::Convert: convertSelection(m.arg); break;
@@ -1347,7 +1356,7 @@ bool handleKey(uint32_t key) {
     const xkb_keysym_t sym = xkb_state_key_get_one_sym(g.xkbState, key + 8);
     const bool ctrl = modActive(XKB_MOD_NAME_CTRL), shift = modActive(XKB_MOD_NAME_SHIFT), alt = modActive(XKB_MOD_NAME_ALT);
     if (g.pressedPlace != -1 && sym == XKB_KEY_Escape) { cancelPlacePress(); return false; }
-    if (g.dialog == Dlg::ConfirmDelete) {
+    if (isDeleteConfirmation(g.dialog)) {
         if (sym == XKB_KEY_Escape) closeDialog();
         else if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) commitDialog();
         return false;

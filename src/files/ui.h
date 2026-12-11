@@ -1402,7 +1402,8 @@ void drawDialog(cairo_t* cr, int W, int H) {
     cairo_rectangle(cr, 0, 0, W, H);
     cairo_fill(cr);
     hot({0, 0, static_cast<double>(W), static_cast<double>(H)}, Scrim);
-    const bool field = g.dialog != Dlg::ConfirmDelete;
+    const bool field = !isDeleteConfirmation(g.dialog);
+    const bool emptyTrash = g.dialog == Dlg::ConfirmEmptyTrash;
     const double w = std::min(420.0, W - 48.0), h = field ? 210 : 190, x = (W - w) / 2, y = (H - h) / 2 - 20;
     src(cr, color("surface_container_high"));
     rrect(cr, x, y, w, h, 28);
@@ -1415,18 +1416,21 @@ void drawDialog(cairo_t* cr, int W, int H) {
         case Dlg::Rename: title = i18n::tr("Rename"); okLabel = i18n::tr("Rename"); break;
         case Dlg::SaveAs: title = i18n::tr("Save"); okLabel = i18n::tr("Save"); break;
         case Dlg::NewBranch: title = i18n::tr("New branch"); okLabel = i18n::tr("Create"); break;
+        case Dlg::ConfirmEmptyTrash: title = i18n::tr("Empty the Trash"); okLabel = title; break;
         default: title = i18n::tr("Delete forever?"); okLabel = i18n::tr("Delete"); break;
     }
     text(cr, title, x + 24, y + 22, 24, true, color("on_surface"));
     if (field) drawField(cr, {x + 24, y + 76, w - 48, 52}, DialogField, g.dialogField, 2, "", false, false);
-    else text(cr, i18n::tr("The selected items will be deleted for good. This cannot be undone."), x + 24, y + 70, 15, false, color("on_surface_variant"), 1, w - 48, 0, true);
+    else text(cr, i18n::tr(emptyTrash ? "All items in the Trash will be permanently deleted." :
+                                       "The selected items will be deleted for good. This cannot be undone."),
+              x + 24, y + 70, 15, false, color("on_surface_variant"), 1, w - 48, 0, true);
     const double bh = 40, by = y + h - 24 - bh;
     const double okW = textWidth(okLabel, 15, true) + 48, cancelW = textWidth(i18n::tr("Cancel"), 15, true) + 32;
     const Rect ok{x + w - 24 - okW, by, okW, bh}, cancel{ok.x - 8 - cancelW, by, cancelW, bh};
     const bool ch = hot(cancel, DialogCancel), oh = hot(ok, DialogOk);
     if (ch) { src(cr, color("primary"), 0.08); rrect(cr, cancel.x, cancel.y, cancel.w, cancel.h, 20); cairo_fill(cr); }
     text(cr, i18n::tr("Cancel"), cancel.x, cancel.y + (bh - 20) / 2, 15, true, color("primary"), 1, cancel.w, 1);
-    const bool danger = g.dialog == Dlg::ConfirmDelete;
+    const bool danger = !field;
     src(cr, danger ? color("error") : color("primary"));
     rrect(cr, ok.x, ok.y, ok.w, ok.h, 20);
     cairo_fill(cr);

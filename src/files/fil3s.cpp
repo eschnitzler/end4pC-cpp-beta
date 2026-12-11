@@ -117,7 +117,10 @@ struct MenuItem {
     bool checked = false;
     std::optional<Color> swatch;
 };
-enum class Dlg { None, NewFolder, NewFile, Rename, ConfirmDelete, SaveAs, NewBranch };
+enum class Dlg { None, NewFolder, NewFile, Rename, ConfirmDelete, ConfirmEmptyTrash, SaveAs, NewBranch };
+bool isDeleteConfirmation(Dlg dialog) {
+    return dialog == Dlg::ConfirmDelete || dialog == Dlg::ConfirmEmptyTrash;
+}
 
 // Fil3s as the file chooser of other programs (--pick): the choice is printed, one path per line, and the exit code is 1 when nothing was chosen.
 struct Pick {
